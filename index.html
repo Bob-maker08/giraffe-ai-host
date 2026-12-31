@@ -56,7 +56,7 @@ input[type=range]{width:100%}
     <button data-mode="keyword" class="mode">自動・聽到關鍵字才回（建議）</button>
     <button data-mode="manual" class="mode">手動</button>
   </div>
-  <div class="row"><button id="micBtn">開始收音</button> <button id="testVoice">試聽聲音</button></div>
+  <div class="row"><label style="display:inline"><input type="checkbox" id="strict"> 關鍵字要照順序（不勾＝可以跳題）</label></div><div class="row" style="font-size:15px">語音辨識狀態：<b id="recState">⚪ 未啟動</b></div><div class="row"><button id="micBtn">開始收音</button> <button id="testVoice">試聽聲音</button></div>
   <label>麥克風音量（白線＝說話門檻）</label>
   <div id="meter"><div id="meterBar"></div><div id="thLine"></div></div>
   <label>說話門檻 <span id="thV"></span></label><input id="th" type="range" min="1" max="60" value="12">
@@ -66,7 +66,7 @@ input[type=range]{width:100%}
   <label>語速 <span id="rateV"></span></label><input id="rate" type="range" min="6" max="14" value="10">
   <label>音調 <span id="pitchV"></span></label><input id="pitch" type="range" min="5" max="20" value="13">
   <div class="row"><button id="loadImg">換角色圖片</button><input id="file" type="file" accept="image/*" style="display:none"> <button id="reset">重新開始</button></div>
-  <div id="nextKw" style="margin:10px 0;padding:10px;border:1px solid #F2C46D;border-radius:8px;font-size:15px"></div><label>語音辨識狀態：<b id="recState">⚪ 未啟動</b></label><label>語音辨識聽到（關鍵字模式）</label><div id="heard"></div>
+  <div id="nextKw" style="margin:10px 0;padding:10px;border:1px solid #F2C46D;border-radius:8px;font-size:15px"></div><label>語音辨識聽到（關鍵字模式）</label><div id="heard"></div>
   <h3 style="margin-top:12px">劇本（點一下＝立即播放）</h3>
   <div id="list"></div>
   <div style="opacity:.7;line-height:1.6;margin-top:8px">
@@ -100,7 +100,7 @@ const bars=[];for(let i=0;i<14;i++){const b=document.createElement('i');$('statu
 function log(t){const d=new Date();$('log').textContent=`${d.toLocaleTimeString()} ${t}\n`+$('log').textContent}
 function hl(q,k){return q.split(k).join(`<b style="color:#3a0a0c;background:#F2C46D;padding:0 4px;border-radius:4px">${k}</b>`)}
 function renderList(){$('list').innerHTML='';SCRIPT.forEach((s,i)=>{const d=document.createElement('div');d.className=(done.has(i)?'done ':'')+(i===idx?'cur':'');d.innerHTML=`<span style="font-size:14px">${i+1}. 主持人：${hl(s.q,s.kw)}</span><small>關鍵字【${s.kw}】→ George：${s.a.slice(0,30)}…</small>`;d.onclick=()=>playIdx(i);$('list').appendChild(d)});
- const n=SCRIPT[idx];$('nextKw').innerHTML=n?`下一句等待關鍵字：<b style="font-size:26px;color:#F2C46D">【${n.kw}】</b>`:'劇本已播完';}
+ const left=SCRIPT.filter((x,i)=>!done.has(i));const n=SCRIPT[idx];$('nextKw').innerHTML=!left.length?'劇本已播完':($('strict').checked?`下一句等待關鍵字：<b style="font-size:26px;color:#F2C46D">【${n.kw}】</b>`:`還沒播的關鍵字（順序不限）：<br><b style="font-size:20px;color:#F2C46D">${left.map(x=>'【'+x.kw+'】').join(' ')}</b>`);}
 /* voices */
 let voices=[];function loadVoices(){voices=speechSynthesis.getVoices().filter(v=>/zh/i.test(v.lang));const sel=$('voice');sel.innerHTML='';voices.sort((a,b)=>(b.lang==='zh-TW')-(a.lang==='zh-TW'));voices.forEach((v,i)=>{const o=document.createElement('option');o.value=i;o.textContent=`${v.name}（${v.lang}）`;sel.appendChild(o)})}
 speechSynthesis.onvoiceschanged=loadVoices;loadVoices();
@@ -109,7 +109,7 @@ function say(text,ex,cb){speechSynthesis.cancel();$('char').src=IMG[ex||'happy']
  u.onstart=()=>{speaking=true;document.body.classList.add('speaking')};
  u.onend=u.onerror=()=>{speaking=false;document.body.classList.remove('speaking');cooldownUntil=performance.now()+800;resetTurn();$('char').src=IMG.smile;cooldownUntil=performance.now()+1200;recMarker=lastLen;if(mode==='keyword'&&micOn&&!rec)startRec();cb&&cb()};
  $('sub').textContent=text;speechSynthesis.speak(u)}
-function playIdx(i){if(i<0||i>=SCRIPT.length)return;idx=i;done.add(i);log(`播放第 ${i+1} 句`);say(SCRIPT[i].a,SCRIPT[i].e);idx=i+1;renderList()}
+function playIdx(i){if(i<0||i>=SCRIPT.length)return;done.add(i);log(`播放第 ${i+1} 句`);say(SCRIPT[i].a,SCRIPT[i].e);idx=i+1;while(idx<SCRIPT.length&&done.has(idx))idx++;if(idx>=SCRIPT.length){const f=SCRIPT.findIndex((x,j)=>!done.has(j));if(f>=0)idx=f}renderList()}
 function next(){if(idx<SCRIPT.length)playIdx(idx);else log('劇本已播完')}
 function rescue(){say(RESCUE[rescueI++%RESCUE.length],'curious');log('救場台詞')}
 /* modes */
@@ -131,7 +131,7 @@ function tick(t){const dt=t-last;last=t;an.getByteTimeDomainData(data);let s=0;f
  requestAnimationFrame(tick)}
 $('micBtn').onclick=()=>{if(!micOn)startMic()};
 /* keyword mode via Web Speech API */
-const SR=window.SpeechRecognition||window.webkitSpeechRecognition;let rec=null,recWant=false,recMarker=0,lastLen=0,kwTimer=null;
+const SR=window.SpeechRecognition||window.webkitSpeechRecognition;let lastErr='',rec=null,recWant=false,recMarker=0,lastLen=0,kwTimer=null;
 function setRecState(t){$('recState').textContent=t}
 function startRec(){if(!SR){alertMsg('這個瀏覽器不支援語音辨識，請用 Chrome');return}if(rec)return;recWant=true;
  try{rec=new SR();rec.lang='zh-TW';rec.continuous=true;rec.interimResults=true;
@@ -140,10 +140,12 @@ function startRec(){if(!SR){alertMsg('這個瀏覽器不支援語音辨識，請
   if(speaking||performance.now()<cooldownUntil){recMarker=e.results.length;return}
   let txt='';for(let i=recMarker;i<e.results.length;i++)txt+=e.results[i][0].transcript;
   $('heard').textContent=txt;if(mode!=='keyword')return;
-  const n=SCRIPT[idx];if(!n)return;
-  if(txt.replace(/\s/g,'').includes(n.kw)){clearTimeout(kwTimer);kwTimer=setTimeout(()=>{if(!speaking){log(`聽到關鍵字【${n.kw}】→ 第 ${idx+1} 句`);recMarker=lastLen;playIdx(idx)}},700)}};
- rec.onerror=e=>{log('辨識錯誤：'+e.error);if(e.error==='not-allowed'){recWant=false;setRecState('🔴 麥克風權限被拒，請重新允許')}};
- rec.onend=()=>{rec=null;setRecState(recWant?'🟡 重新連線中…':'⚪ 未啟動');if(recWant&&mode==='keyword')setTimeout(startRec,150)};
+  const t=txt.replace(/\s/g,'');let hit=-1;
+  if($('strict').checked){if(SCRIPT[idx]&&t.includes(SCRIPT[idx].kw))hit=idx}
+  else{SCRIPT.forEach((x,i)=>{if(hit<0&&!done.has(i)&&t.includes(x.kw))hit=i})}
+  if(hit>=0){clearTimeout(kwTimer);kwTimer=setTimeout(()=>{if(!speaking){log(`聽到關鍵字【${SCRIPT[hit].kw}】→ 第 ${hit+1} 句`);recMarker=lastLen;playIdx(hit)}},700)}};
+ rec.onerror=e=>{lastErr=e.error;log('辨識錯誤：'+e.error+(e.error==='aborted'?'（可能有其他分頁也在用語音辨識）':''));if(e.error==='not-allowed'){recWant=false;setRecState('🔴 麥克風權限被拒，請重新允許')}};
+ rec.onend=()=>{rec=null;setRecState(recWant?'🟡 重新連線中…':'⚪ 未啟動');if(recWant&&mode==='keyword')setTimeout(startRec,lastErr==='aborted'?1500:150);lastErr=''};
  rec.start();log('語音辨識啟動')}catch(err){rec=null;log('辨識啟動失敗：'+err.message)}}
 function stopRec(){recWant=false;if(rec){try{rec.stop()}catch(e){}rec=null}setRecState('⚪ 未啟動')}
 setInterval(()=>{if(recWant&&!rec&&mode==='keyword')startRec()},3000);
@@ -160,5 +162,5 @@ $('testVoice').onclick=()=>say('大家好，我是 AI 主持人 George 小鹿！
 $('reset').onclick=()=>{speechSynthesis.cancel();idx=0;done.clear();resetTurn();$('sub').textContent='（等待主持人開場）';renderList();log('重新開始')};
 $('loadImg').onclick=()=>$('file').click();
 $('file').onchange=e=>{const f=e.target.files[0];if(!f)return;const r=new FileReader();r.onload=()=>{$('char').src=r.result;IMG.smile=IMG.happy=IMG.invite=IMG.curious=IMG.touched=r.result;};r.readAsDataURL(f)};
-$('char').src=IMG.smile;renderList();
+$('char').src=IMG.smile;$('strict').onchange=renderList;renderList();
 </script></body></html>
