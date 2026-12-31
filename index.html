@@ -107,7 +107,7 @@ speechSynthesis.onvoiceschanged=loadVoices;loadVoices();
 function say(text,ex,cb){speechSynthesis.cancel();$('char').src=IMG[ex||'happy'];const u=new SpeechSynthesisUtterance(text);const v=voices[$('voice').value];if(v){u.voice=v;u.lang=v.lang}else u.lang='zh-TW';
  u.rate=$('rate').value/10;u.pitch=$('pitch').value/10;
  u.onstart=()=>{speaking=true;document.body.classList.add('speaking')};
- u.onend=u.onerror=()=>{speaking=false;document.body.classList.remove('speaking');cooldownUntil=performance.now()+800;resetTurn();$('char').src=IMG.smile;cooldownUntil=performance.now()+1200;recMarker=lastLen;if(mode==='keyword'&&micOn&&!rec)startRec();cb&&cb()};
+ u.onend=u.onerror=()=>{speaking=false;document.body.classList.remove('speaking');cooldownUntil=performance.now()+800;resetTurn();$('char').src=IMG.smile;cooldownUntil=performance.now()+1200;charMark=lastFull.length;if(mode==='keyword'&&micOn&&!rec)startRec();cb&&cb()};
  $('sub').textContent=text;speechSynthesis.speak(u)}
 function playIdx(i){if(i<0||i>=SCRIPT.length)return;done.add(i);log(`播放第 ${i+1} 句`);say(SCRIPT[i].a,SCRIPT[i].e);idx=i+1;while(idx<SCRIPT.length&&done.has(idx))idx++;if(idx>=SCRIPT.length){const f=SCRIPT.findIndex((x,j)=>!done.has(j));if(f>=0)idx=f}renderList()}
 function next(){if(idx<SCRIPT.length)playIdx(idx);else log('劇本已播完')}
@@ -131,19 +131,19 @@ function tick(t){const dt=t-last;last=t;an.getByteTimeDomainData(data);let s=0;f
  requestAnimationFrame(tick)}
 $('micBtn').onclick=()=>{if(!micOn)startMic()};
 /* keyword mode via Web Speech API */
-const SR=window.SpeechRecognition||window.webkitSpeechRecognition;let lastErr='',rec=null,recWant=false,recMarker=0,lastLen=0,kwTimer=null;
+const SR=window.SpeechRecognition||window.webkitSpeechRecognition;let lastErr='',rec=null,recWant=false,charMark=0,lastFull='',kwTimer=null;
 function setRecState(t){$('recState').textContent=t}
 function startRec(){if(!SR){alertMsg('這個瀏覽器不支援語音辨識，請用 Chrome');return}if(rec)return;recWant=true;
  try{rec=new SR();rec.lang='zh-TW';rec.continuous=true;rec.interimResults=true;
- rec.onstart=()=>{recMarker=0;lastLen=0;setRecState('🟢 聆聽中')};
- rec.onresult=e=>{lastLen=e.results.length;
-  if(speaking||performance.now()<cooldownUntil){recMarker=e.results.length;return}
-  let txt='';for(let i=recMarker;i<e.results.length;i++)txt+=e.results[i][0].transcript;
+ rec.onstart=()=>{charMark=0;lastFull='';setRecState('🟢 聆聽中')};
+ rec.onresult=e=>{let full='';for(let i=0;i<e.results.length;i++)full+=e.results[i][0].transcript;lastFull=full;
+  if(speaking){charMark=full.length;return}
+  const txt=full.slice(Math.min(charMark,full.length));
   $('heard').textContent=txt;if(mode!=='keyword')return;
   const t=txt.replace(/\s/g,'');let hit=-1;
   if($('strict').checked){if(SCRIPT[idx]&&t.includes(SCRIPT[idx].kw))hit=idx}
   else{SCRIPT.forEach((x,i)=>{if(hit<0&&!done.has(i)&&t.includes(x.kw))hit=i})}
-  if(hit>=0){clearTimeout(kwTimer);kwTimer=setTimeout(()=>{if(!speaking){log(`聽到關鍵字【${SCRIPT[hit].kw}】→ 第 ${hit+1} 句`);recMarker=lastLen;playIdx(hit)}},700)}};
+  if(hit>=0){clearTimeout(kwTimer);kwTimer=setTimeout(()=>{if(!speaking){log(`聽到關鍵字【${SCRIPT[hit].kw}】→ 第 ${hit+1} 句`);charMark=lastFull.length;playIdx(hit)}},700)}};
  rec.onerror=e=>{lastErr=e.error;log('辨識錯誤：'+e.error+(e.error==='aborted'?'（可能有其他分頁也在用語音辨識）':''));if(e.error==='not-allowed'){recWant=false;setRecState('🔴 麥克風權限被拒，請重新允許')}};
  rec.onend=()=>{rec=null;setRecState(recWant?'🟡 重新連線中…':'⚪ 未啟動');if(recWant&&mode==='keyword')setTimeout(startRec,lastErr==='aborted'?1500:150);lastErr=''};
  rec.start();log('語音辨識啟動')}catch(err){rec=null;log('辨識啟動失敗：'+err.message)}}
