@@ -56,7 +56,7 @@ input[type=range]{width:100%}
     <button data-mode="keyword" class="mode">自動・聽到關鍵字才回（建議）</button>
     <button data-mode="manual" class="mode">手動</button>
   </div>
-  <div class="row"><label style="display:inline"><input type="checkbox" id="strict"> 關鍵字要照順序（不勾＝可以跳題）</label></div><div class="row"><label style="display:inline"><input type="checkbox" id="wake" checked> 要先叫「George」（或「小鹿」）才會聽關鍵字（第一句「特別來賓」除外）</label></div><div class="row" style="font-size:15px">語音辨識狀態：<b id="recState">⚪ 未啟動</b><br>喚醒：<b id="wakeState"></b></div><div class="row"><button id="micBtn">開始收音</button> <button id="testVoice">試聽聲音</button></div>
+  <div class="row"><label style="display:inline"><input type="checkbox" id="strict"> 關鍵字要照順序（不勾＝可以跳題）</label></div><div class="row"><label style="display:inline"><input type="checkbox" id="wake" checked> 要先叫「小鹿」（或「George」）才會聽關鍵字（第一句「特別來賓」除外）</label></div><div class="row" style="font-size:15px">語音辨識狀態：<b id="recState">⚪ 未啟動</b><br>喚醒：<b id="wakeState"></b><br>剛剛聽到：<span id="heard2" style="color:#F2C46D"></span><br><small id="deaf" style="opacity:.7"></small></div><div class="row"><button id="micBtn">開始收音</button> <button id="testVoice">試聽聲音</button></div>
   <label>麥克風音量（白線＝說話門檻）</label>
   <div id="meter"><div id="meterBar"></div><div id="thLine"></div></div>
   <label>說話門檻 <span id="thV"></span></label><input id="th" type="range" min="1" max="60" value="12">
@@ -81,15 +81,15 @@ const IMG={"smile": "data:image/webp;base64,UklGRjY0AABXRUJQVlA4WAoAAAAQAAAAZwEA
 const SCRIPT=[
  {q:"歡迎我們今天的特別來賓——AI 主持人！",e:"invite",kw:"特別來賓",
   a:"大家好！我是長頸鹿美語的 AI 主持人，George 小鹿！今天全台灣的夥伴都回家了，我把脖子伸得老長，從南部一路看到北部，終於把大家都等到了！"},
- {q:"George，你知道今年尾牙的主題是什麼嗎？",e:"happy",kw:"主題",
+ {q:"小鹿，你知道今年尾牙的主題是什麼嗎？",e:"happy",kw:"主題",
   a:"當然知道！明年是羊年，我們的主題是：鹿躍羊騰，齊心躍進！長頸鹿負責看得遠，小羊負責衝得快，大家一起往上跳！"},
- {q:"George，你覺得過去這一年，大家表現得怎麼樣？",e:"touched",kw:"這一年",
+ {q:"小鹿，你覺得過去這一年，大家表現得怎麼樣？",e:"touched",kw:"這一年",
   a:"我分析了一整年的資料，結論只有一個：大家真的超級拚！資料太多，我的記憶體差點爆掉，所以先給全場一個大大的掌聲！"},
- {q:"George，你一個 AI，也有新年願望嗎？",e:"happy",kw:"願望",
+ {q:"小鹿，你一個 AI，也有新年願望嗎？",e:"happy",kw:"願望",
   a:"有！我的新年願望是：希望大家 2027 年的成績，長得跟我的脖子一樣高；煩惱，短得跟我的尾巴一樣短！"},
- {q:"George，等一下要頒獎了，你會緊張嗎？",e:"curious",kw:"緊張",
+ {q:"小鹿，等一下要頒獎了，你會緊張嗎？",e:"curious",kw:"緊張",
   a:"我不緊張，該緊張的是等一下要上台的人！得獎的夥伴記得笑開一點，今天的照片，會比 AI 修圖還要好看！"},
- {q:"最後，George，幫我們邀請今天最重要的人！",e:"invite",kw:"最重要",
+ {q:"最後，小鹿，幫我們邀請今天最重要的人！",e:"invite",kw:"最重要",
   a:"好的！接下來，讓我們用最熱烈的掌聲，歡迎帶領我們鹿躍羊騰的董事長，為我們致詞！"},
 ];
 const RESCUE=["這題太難了，我還在學習中，等我升級完再回答你！","哇，你剛剛講得太快，我的處理器跟不上，可以再說一次嗎？","掌聲在哪裡？我怎麼聽不到！"];
@@ -127,6 +127,7 @@ async function startMic(){try{const st=await navigator.mediaDevices.getUserMedia
 function alertMsg(t){$('sub').textContent=t;log(t)}
 function resetTurn(){talkMs=0;quietMs=0}
 function tick(t){const dt=t-last;last=t;an.getByteTimeDomainData(data);let s=0;for(const v of data){const x=(v-128)/128;s+=x*x}const lvl=Math.min(100,Math.sqrt(s/data.length)*300);
+ if(rec&&!speaking&&mode==='keyword'){if(lvl>+$('th').value)deafMs+=dt;if(deafMs>3500){deafMs=0;deafFix++;log('（有聲音但辨識沒回應，重新啟動辨識）');$('deaf').textContent='已自動重啟辨識 '+deafFix+' 次';selfStop=true;try{rec.abort()}catch(x){}}}
  $('meterBar').style.width=lvl+'%';const th=+$('th').value;$('thLine').style.left=th+'%';
  bars.forEach((b,i)=>b.style.height=speaking?(1+Math.random()*3.2)+'vh':'1vh');
  if(mode==='silence'&&!speaking&&t>cooldownUntil){
@@ -137,18 +138,18 @@ function tick(t){const dt=t-last;last=t;an.getByteTimeDomainData(data);let s=0;f
  requestAnimationFrame(tick)}
 $('micBtn').onclick=()=>{if(!micOn)startMic()};
 /* keyword mode via Web Speech API */
-const SR=window.SpeechRecognition||window.webkitSpeechRecognition;const WAKE=/george|喬治|喬吉|小鹿|joy?rge?/gi;let selfStop=false,lastErr='',rec=null,recWant=false,lastFull='',kwTimer=null;
+const SR=window.SpeechRecognition||window.webkitSpeechRecognition;const WAKE=/george|喬治|喬吉|小鹿|joy?rge?/gi;let deafMs=0,deafFix=0,selfStop=false,lastErr='',rec=null,recWant=false,lastFull='',kwTimer=null;
 function setRecState(t){$('recState').textContent=t}
-function setWakeState(on){$('wakeState').textContent=$('wake').checked?(on?'🔔 已叫到 George，等關鍵字':'💤 等主持人叫「George」'):'（不需要喚醒詞）'}
+function setWakeState(on){$('wakeState').textContent=$('wake').checked?(on?'🔔 已叫到小鹿，等關鍵字':'💤 等主持人叫「小鹿」'):'（不需要喚醒詞）'}
 function startRec(){if(speaking)return;if(!SR){alertMsg('這個瀏覽器不支援語音辨識，請用 Chrome');return}if(rec)return;recWant=true;
  try{rec=new SR();rec.lang='zh-TW';rec.continuous=true;rec.interimResults=true;
- rec.onstart=()=>{lastFull='';setWakeState(false);setRecState('🟢 聆聽中')};
- rec.onresult=e=>{if(speaking)return;let full='';for(let i=0;i<e.results.length;i++)full+=e.results[i][0].transcript;lastFull=full;
+ rec.onstart=()=>{lastFull='';deafMs=0;setWakeState(false);setRecState('🟢 聆聽中')};
+ rec.onresult=e=>{deafMs=0;if(speaking)return;let full='';for(let i=0;i<e.results.length;i++)full+=e.results[i][0].transcript;lastFull=full;
   let txt=full;
   const firstOpen=!done.has(0)&&full.replace(/\s/g,'').includes(SCRIPT[0].kw);
-  if($('wake').checked&&!firstOpen){const m=[...full.matchAll(WAKE)];if(!m.length){$('heard').textContent=full;setWakeState(false);return}
+  if($('wake').checked&&!firstOpen){const m=[...full.matchAll(WAKE)];if(!m.length){$('heard').textContent=full;$('heard2').textContent=full.slice(-30);setWakeState(false);return}
    const last=m[m.length-1];txt=full.slice(last.index+last[0].length);setWakeState(true)}
-  $('heard').textContent=full;if(mode!=='keyword')return;
+  $('heard').textContent=full;$('heard2').textContent=full.slice(-30);if(mode!=='keyword')return;
   const t=txt.replace(/\s/g,'');let hit=-1;
   if(firstOpen)hit=0;
   else if($('strict').checked){if(SCRIPT[idx]&&t.includes(SCRIPT[idx].kw))hit=idx}
