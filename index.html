@@ -138,7 +138,7 @@ function tick(t){const dt=t-last;last=t;an.getByteTimeDomainData(data);let s=0;f
  requestAnimationFrame(tick)}
 $('micBtn').onclick=()=>{if(!micOn)startMic()};
 /* keyword mode via Web Speech API */
-const SR=window.SpeechRecognition||window.webkitSpeechRecognition;const WAKE=/george|喬治|喬吉|小鹿|joy?rge?/gi;let deafMs=0,deafFix=0,selfStop=false,lastErr='',rec=null,recWant=false,lastFull='',kwTimer=null;
+const SR=window.SpeechRecognition||window.webkitSpeechRecognition;const WAKE=/george|喬治|喬吉|喬奇|[小曉筱][鹿路陸露祿魯蘆麓璐綠錄六]|joy?rge?/gi;let deafMs=0,deafFix=0,selfStop=false,lastErr='',rec=null,recWant=false,lastFull='',kwTimer=null;
 function setRecState(t){$('recState').textContent=t}
 function setWakeState(on){$('wakeState').textContent=$('wake').checked?(on?'🔔 已叫到小鹿，等關鍵字':'💤 等主持人叫「小鹿」'):'（不需要喚醒詞）'}
 function startRec(){if(speaking)return;if(!SR){alertMsg('這個瀏覽器不支援語音辨識，請用 Chrome');return}if(rec)return;recWant=true;
