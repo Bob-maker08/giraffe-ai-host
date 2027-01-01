@@ -104,11 +104,17 @@ function renderList(){$('list').innerHTML='';SCRIPT.forEach((s,i)=>{const d=docu
 /* voices */
 let voices=[];function loadVoices(){voices=speechSynthesis.getVoices().filter(v=>/zh/i.test(v.lang));const sel=$('voice');sel.innerHTML='';voices.sort((a,b)=>(b.lang==='zh-TW')-(a.lang==='zh-TW'));voices.forEach((v,i)=>{const o=document.createElement('option');o.value=i;o.textContent=`${v.name}（${v.lang}）`;sel.appendChild(o)})}
 speechSynthesis.onvoiceschanged=loadVoices;loadVoices();
-function say(text,ex,cb){speechSynthesis.cancel();$('char').src=IMG[ex||'happy'];const u=new SpeechSynthesisUtterance(text);const v=voices[$('voice').value];if(v){u.voice=v;u.lang=v.lang}else u.lang='zh-TW';
+let curU=null,sayTok=0,sayWatch=null,keepAlive=null;
+function say(text,ex,cb){const tok=++sayTok;clearTimeout(sayWatch);clearInterval(keepAlive);speechSynthesis.cancel();$('char').src=IMG[ex||'happy'];const u=new SpeechSynthesisUtterance(text);curU=u;const v=voices[$('voice').value];if(v){u.voice=v;u.lang=v.lang}else u.lang='zh-TW';
  u.rate=$('rate').value/10;u.pitch=$('pitch').value/10;
- u.onstart=()=>{speaking=true;document.body.classList.add('speaking');if(rec){selfStop=true;try{rec.abort()}catch(x){}}};
- u.onend=u.onerror=()=>{speaking=false;document.body.classList.remove('speaking');cooldownUntil=performance.now()+800;resetTurn();$('char').src=IMG.smile;cooldownUntil=performance.now()+1200;if(mode==='keyword'&&micOn&&!rec)startRec();cb&&cb()};
- $('sub').textContent=text;speechSynthesis.speak(u)}
+ let ended=false;
+ const begin=()=>{if(tok!==sayTok||speaking)return;speaking=true;document.body.classList.add('speaking');if(rec){selfStop=true;try{rec.abort()}catch(x){}}};
+ const finish=why=>{if(ended||tok!==sayTok)return;ended=true;clearTimeout(sayWatch);clearInterval(keepAlive);if(why)log('（'+why+'，自動恢復收音）');speaking=false;document.body.classList.remove('speaking');resetTurn();$('char').src=IMG.smile;cooldownUntil=performance.now()+1200;if(mode==='keyword'&&micOn&&!rec)startRec();cb&&cb()};
+ u.onstart=begin;u.onend=()=>finish();u.onerror=e=>{if(e&&e.error==='interrupted'&&tok!==sayTok)return;finish()};
+ const est=(text.length*280/u.rate)+4000;
+ sayWatch=setTimeout(()=>{if(!ended){try{speechSynthesis.cancel()}catch(x){}finish('語音結束訊號沒收到')}},est);
+ keepAlive=setInterval(()=>{if(speechSynthesis.speaking&&!speechSynthesis.paused){speechSynthesis.pause();speechSynthesis.resume()}},10000);
+ $('sub').textContent=text;begin();speechSynthesis.speak(u)}
 function playIdx(i){if(i<0||i>=SCRIPT.length)return;done.add(i);log(`播放第 ${i+1} 句`);say(SCRIPT[i].a,SCRIPT[i].e);idx=i+1;while(idx<SCRIPT.length&&done.has(idx))idx++;if(idx>=SCRIPT.length){const f=SCRIPT.findIndex((x,j)=>!done.has(j));if(f>=0)idx=f}renderList()}
 function next(){if(idx<SCRIPT.length)playIdx(idx);else log('劇本已播完')}
 function rescue(){say(RESCUE[rescueI++%RESCUE.length],'curious');log('救場台詞')}
